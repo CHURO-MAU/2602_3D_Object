@@ -10,10 +10,10 @@ const scene = new THREE.Scene();
 
 // カメラ（視点）を作成
 const camera = new THREE.PerspectiveCamera(
-    75,                                      // 視野角（度）
-    window.innerWidth / window.innerHeight,  // アスペクト比
-    0.1,                                     // 最も近い描画距離
-    1000                                     // 最も遠い描画距離
+  75,                                      // 視野角（度）
+  window.innerWidth / window.innerHeight,  // アスペクト比
+  0.1,                                     // 最も近い描画距離
+  1000                                     // 最も遠い描画距離
 );
 camera.position.z = 10; // カメラを手前に配置（全体が見やすい距離）
 camera.position.y = 5;  // カメラを少し上に配置（見下ろす視点）
@@ -27,6 +27,19 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true; // 影を有効化
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 
+// ========== 環境マップの設定（鏡面反射用） ==========
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+
+// RoomEnvironmentで簡易的な環境を生成
+const environment = new THREE.RoomEnvironment();
+const envMap = pmremGenerator.fromScene(environment).texture;
+
+// シーンに環境マップを適用（金属マテリアルが反射する）
+scene.environment = envMap;
+
+console.log('✅ 環境マップを設定しました！');
+
 // ========== 2. OrbitControls（マウス操作）の設定 ==========
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; // 滑らかな動き
@@ -35,14 +48,30 @@ controls.dampingFactor = 0.05;
 // ========== 3. ライト（照明）の設定 ==========
 
 // 環境光（全体を明るくする）
-const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
+// 💡 影を見やすくするため、環境光は弱めに設定
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
 scene.add(ambientLight);
 
-// ポイントライト（一点から照らす光）
-const pointLight = new THREE.PointLight(0xffffff, 0.5);
-pointLight.position.set(5, 5, 5);
-pointLight.castShadow = true; // 影を落とす
-scene.add(pointLight);
+// スポットライト（特定の方向を照らす光）
+const spotLight = new THREE.SpotLight(0x0088ff, 1.5); // 青色のスポットライト
+spotLight.position.set(5, 5, 5);
+spotLight.castShadow = true; // 影を落とす
+
+// スポットライトの特性を設定
+spotLight.angle = Math.PI / 6;  // 照射角度（30度）
+spotLight.penumbra = 0.3;       // ぼかし具合（0-1、大きいほどぼける）
+spotLight.distance = 50;        // 照射距離
+spotLight.decay = 2;            // 減衰率（現実的な光の減衰）
+
+// 影の品質を設定（解像度を上げる）
+spotLight.shadow.mapSize.width = 2048;
+spotLight.shadow.mapSize.height = 2048;
+
+// シャドウカメラの範囲を調整（影が切れないように）
+spotLight.shadow.camera.near = 0.5;
+spotLight.shadow.camera.far = 50;
+
+scene.add(spotLight);
 
 // ========== 4. 床の作成（影を受けるため） ==========
 const floorGeometry = new THREE.PlaneGeometry(20, 20);
@@ -64,9 +93,9 @@ const geometry = new THREE.BoxGeometry(2, 2, 2);
 
 // ② マテリアル（色・質感）を作る
 const material = new THREE.MeshStandardMaterial({
-  color: 0x00ff88,  // 緑色
-  metalness: 0.5,   // 金属っぽさ（0-1）
-  roughness: 0.3    // 粗さ（0-1、小さいほど光沢が出る）
+  color: 0xff6b6b,  // 赤色
+  // metalness: 0.3,   // 金属っぽさ（0-1）
+  // roughness: 0.3    // 粗さ（0-1、小さいほど光沢が出る）
 });
 
 // ③ メッシュ（形状+質感）を作る
@@ -100,7 +129,7 @@ renderer.render(scene, camera);
 // 例: BoxGeometry(3, 3, 3)  → 大きな立方体
 
 // 【課題2】マテリアルの色を変えてみよう
-// color: 0x00ff88  ← この部分を変更
+// color: 0xff6b6b  ← この部分を変更
 //
 // 【よく使う色のサンプル】
 // 0xff0000 = 赤
@@ -152,12 +181,12 @@ animate();
 
 // ========== 7. ウィンドウリサイズ対応 ==========
 window.addEventListener('resize', () => {
-    // カメラのアスペクト比を更新
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+  // カメラのアスペクト比を更新
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
 
-    // レンダラーのサイズを更新
-    renderer.setSize(window.innerWidth, window.innerHeight);
+  // レンダラーのサイズを更新
+  renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // ====================================
